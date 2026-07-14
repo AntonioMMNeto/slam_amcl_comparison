@@ -1,0 +1,90 @@
+<launch>
+  <!--
+    Roda o map_server + AMCL sobre um mapa ja salvo (gmapping ou hector).
+    Use este MESMO launch para os dois mapas, so trocando o arg map_file.
+
+    Pre-requisito: a simulacao do Husky no Gazebo (mesmo mundo do LaR)
+    deve estar rodando, publicando /scan e /odom (ou /odometry/filtered).
+
+    Uso:
+      # Mapa do gmapping
+      roslaunch slam_amcl_comparison amcl.launch \
+        map_file:=$(find slam_amcl_comparison)/maps/gmapping_map.yaml \
+        run_name:=gmapping
+
+      # Mapa do hector
+      roslaunch slam_amcl_comparison amcl.launch \
+        map_file:=$(find slam_amcl_comparison)/maps/hector_map.yaml \
+        run_name:=hector
+  -->
+
+  <arg name="map_file"   doc="Caminho absoluto para o .yaml do mapa salvo"/>
+  <arg name="run_name"   default="run"  doc="Rotulo usado no nome do CSV de log (ex: gmapping, hector)"/>
+  <arg name="scan_topic" default="/scan"/>
+  <arg name="odom_frame" default="odom"/>
+  <arg name="base_frame" default="base_link"/>
+  <arg name="global_frame" default="map"/>
+  <arg name="initial_pose_x" default="0.0"/>
+  <arg name="initial_pose_y" default="0.0"/>
+  <arg name="initial_pose_a" default="0.0"/>
+  <arg name="robot_model_name" default="husky"
+       doc="Nome do modelo do robo no Gazebo, usado para extrair o ground truth"/>
+  <arg name="use_sim_time" default="true"/>
+
+  <param name="/use_sim_time" value="$(arg use_sim_time)"/>
+
+  <!-- Serve o mapa estatico -->
+  <node pkg="map_server" type="map_server" name="map_server" args="$(arg map_file)"/>
+
+  <!-- AMCL -->
+  <node pkg="amcl" type="amcl" name="amcl" output="screen">
+    <remap from="scan" to="$(arg scan_topic)"/>
+
+    <param name="odom_frame_id"   value="$(arg odom_frame)"/>
+    <param name="base_frame_id"   value="$(arg base_frame)"/>
+    <param name="global_frame_id" value="$(arg global_frame)"/>
+    <param name="odom_model_type" value="diff"/>
+
+    <param name="initial_pose_x" value="$(arg initial_pose_x)"/>
+    <param name="initial_pose_y" value="$(arg initial_pose_y)"/>
+    <param name="initial_pose_a" value="$(arg initial_pose_a)"/>
+
+    <!-- Numero de particulas -->
+    <param name="min_particles" value="200"/>
+    <param name="max_particles" value="2000"/>
+
+    <!-- Modelo de movimento -->
+    <param name="odom_alpha1" value="0.2"/>
+    <param name="odom_alpha2" value="0.2"/>
+    <param name="odom_alpha3" value="0.2"/>
+    <param name="odom_alpha4" value="0.2"/>
+
+    <!-- Modelo do laser -->
+    <param name="laser_max_range" value="12.0"/>
+    <param name="laser_max_beams" value="60"/>
+    <param name="laser_z_hit" value="0.95"/>
+    <param name="laser_z_short" value="0.1"/>
+    <param name="laser_z_max" value="0.05"/>
+    <param name="laser_z_rand" value="0.05"/>
+    <param name="laser_sigma_hit" value="0.2"/>
+    <param name="laser_model_type" value="likelihood_field"/>
+
+    <!-- Limiares de atualizacao -->
+    <param name="update_min_d" value="0.2"/>
+    <param name="update_min_a" value="0.2"/>
+    <param name="resample_interval" value="2"/>
+    <param name="transform_tolerance" value="0.5"/>
+    <param name="recovery_alpha_slow" value="0.001"/>
+    <param name="recovery_alpha_fast" value="0.1"/>
+
+    <param name="gui_publish_rate" value="10.0"/>
+  </node>
+
+  <!-- Logger: grava CSV com pose estimada (amcl) vs ground truth (gazebo) -->
+  <node pkg="slam_amcl_comparison" type="pose_logger.py" name="pose_logger" output="screen">
+    <param name="run_name" value="$(arg run_name)"/>
+    <param name="robot_model_name" value="$(arg robot_model_name)"/>
+    <param name="output_dir" value="$(find slam_amcl_comparison)/results"/>
+  </node>
+
+</launch>
